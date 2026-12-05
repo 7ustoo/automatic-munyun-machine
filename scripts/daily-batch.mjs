@@ -1501,7 +1501,7 @@ export function buildAutoEmailAttachment({ lastBatch, format, deliveryTxtPath, d
   const rows = exportRows(lastBatch);
   if (!rows.length) throw new Error('The published batch has no jobs to email.');
   return emailFmt === 'csv'
-    ? { filename: `apply-links(${date}).csv`, content: buildExportCsv(rows) }
+    ? { filename: `apply-links(${date}).csv`, content: buildExportCsv(rows, 'Apply Link', lastBatch.funnel?.csvLinks) }
     : { filename: `apply-links(${date}).xlsx`, content: buildExportXlsx(rows, date) };
 }
 
@@ -1756,6 +1756,7 @@ if (IS_CLI) (async () => {
       // A manual collection is a plain search result set. It intentionally
       // ignores CV scores, match filters, local seen history, and AI services.
       const { top, funnel } = buildKeywordCollection(byQuery['manual-keyword'], KEYWORD_TERM, KEYWORD_REQUEST, Object.values(searchCoverage));
+      funnel.csvLinks = process.env.AMM_KEYWORD_CSV_LINKS || 'direct';
       const directUrls = top.map(row => row.directUrl);
       await collectCatalogRows(PP.jobCatalog, catalogRunId, KEYWORD_TERM, top, 'resolved');
       await updateCatalog(PP.jobCatalog, c => { const r = c.runs.find(r => r.id === catalogRunId); delete r.terms[KEYWORD_TERM]?.pages.resolved; r.status = funnel.searchIncomplete ? 'incomplete' : 'complete'; r.coverage = Object.values(searchCoverage); r.finishedAt = new Date().toISOString(); });

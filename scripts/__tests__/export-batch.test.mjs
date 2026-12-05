@@ -21,6 +21,35 @@ test('simple CSV has exactly four columns and round-trips role/company/keyword w
   assert.equal(csvJobs(csv).rows[0].q,'linux');
 });
 
+test('keyword CSV link selection controls columns in simple and full downloads', () => {
+  const direct = 'https://jobs.example.com/1', listing = 'https://hiring.cafe/job/one';
+  const batch = { funnel: { directApplyLinks: true }, jobs: [
+    { title: 'Engineer', directUrl: direct, viewjobUrl: listing },
+    { title: 'Developer', directUrl: direct }
+  ] };
+  for (const mode of ['direct', 'listing', 'both']) {
+    const downloads = [
+      buildSimpleExportCsv(simpleExportRows(batch), mode),
+      buildExportCsv(exportRows(batch), 'Apply Link', mode)
+    ];
+    for (const csv of downloads) {
+      const [headers, first, second] = parseCsv(csv);
+      const imported = csvJobs(csv).rows[0];
+      assert.equal(imported.directUrl, mode === 'listing' ? '' : direct);
+      assert.equal(imported.viewjobUrl, mode === 'direct' ? '' : listing);
+      const applyColumn = headers.findIndex(h => /Apply Link/.test(h));
+      const listingColumn = headers.indexOf('HiringCafe Link');
+      assert.equal(applyColumn >= 0, mode !== 'listing');
+      assert.equal(listingColumn >= 0, mode !== 'direct');
+      if (applyColumn >= 0) assert.equal(first[applyColumn], direct);
+      if (listingColumn >= 0) {
+        assert.equal(first[listingColumn], listing);
+        assert.equal(second[listingColumn], '');
+      }
+    }
+  }
+});
+
 test('old snapshots use only exact saved identities for missing employer metadata, never listing links or similar titles', () => {
   const jobs=[{id:'legacy',title:'Cloud Engineer',viewjobUrl:'https://hiringcafe.com/job/exact',q:'cloud'},
     {title:'Cloud Engineer',viewjobUrl:'https://hiringcafe.com/job/other',q:'linux'}];

@@ -75,11 +75,14 @@ export function csvCell(v) {
   return s;
 }
 
-export function buildExportCsv(rows, linkLabel = 'Apply Link') {
+export function buildExportCsv(rows, linkLabel = 'Apply Link', csvLinks = 'both') {
   // \uFEFF: UTF-8 BOM — without it Excel guesses ANSI and mangles any
   // non-ASCII characters in job titles. CRLF rows per RFC 4180.
-  const head = ['#', 'Job Title', linkLabel, 'Company', 'HiringCafe Link', 'Job Description', 'Description Status'].map(csvCell).join(',');
-  const body = rows.map(r => [r.n, r.title, r.applyUrl, r.company, r.viewjobUrl, r.description,
+  const linkFields = (apply, company, listing) => [
+    ...(csvLinks === 'listing' ? [] : [apply]), company, ...(csvLinks === 'direct' ? [] : [listing])
+  ];
+  const head = ['#', 'Job Title', ...linkFields(linkLabel, 'Company', 'HiringCafe Link'), 'Job Description', 'Description Status'].map(csvCell).join(',');
+  const body = rows.map(r => [r.n, r.title, ...linkFields(r.applyUrl, r.company, r.viewjobUrl), r.description,
     r.description ? 'Full description saved' : r.descriptionError || 'Description unavailable'].map(csvCell).join(','));
   return '\uFEFF' + [head, ...body].join('\r\n') + '\r\n';
 }
@@ -96,14 +99,18 @@ export function simpleExportRows(batch, catalog = {}) {
     const saved = catalog.jobs?.[id];
     return { title: String(job.title || '(untitled)').trim(), company: job.company || saved?.company || '',
       directUrl: directApplyUrl(job.directUrl) || directApplyUrl(saved?.directUrl) || directApplyUrl(job.viewjobUrl || job.href),
+      viewjobUrl: listing || keywordListingUrl(saved?.viewjobUrl),
       keyword: job.q || job.keyword || batch.keyword || '' };
   });
 }
 
-export function buildSimpleExportCsv(rows) {
+export function buildSimpleExportCsv(rows, csvLinks = 'direct') {
   const cell = value => csvCell(String(value ?? '').replace(/^[=+@\-\t\r]/, "'$&"));
-  const header = ['Job Title', 'Company', 'Direct Apply Link', 'Keyword'];
-  return '\uFEFF' + [header, ...rows.map(row => [row.title, row.company, directApplyUrl(row.directUrl), row.keyword])]
+  const linkFields = (direct, listing) => [
+    ...(csvLinks === 'listing' ? [] : [direct]), ...(csvLinks === 'direct' ? [] : [listing])
+  ];
+  const header = ['Job Title', 'Company', ...linkFields('Direct Apply Link', 'HiringCafe Link'), 'Keyword'];
+  return '\uFEFF' + [header, ...rows.map(row => [row.title, row.company, ...linkFields(directApplyUrl(row.directUrl), row.viewjobUrl), row.keyword])]
     .map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
@@ -155,7 +162,7 @@ export function loadExport(format, archiveId) {
   // downloads don't overwrite each other in the user's Downloads folder.
   const stamp = archiveId ? archiveId.replace(/^batch-/, '') : date;
   if (fmt === 'csv-simple') return { ok: true, format: 'csv', filename: `simple-jobs(${stamp}).csv`,
-    content: buildSimpleExportCsv(rows), count: rows.length, date };
+    content: buildSimpleExportCsv(rows, lb.funnel?.csvLinks), count: rows.length, date };
   const listingOnly = lb.mode === 'keyword' && !lb.funnel?.directApplyLinks;
   const filename = `${listingOnly ? 'listing-links' : 'apply-links'}(${stamp}).${fmt}`;
   if (fmt === 'xlsx') {
@@ -163,7 +170,7 @@ export function loadExport(format, archiveId) {
     const contentBase64 = buildExportXlsx(rows, date, listingOnly ? 'Listing Link' : 'Apply Link').toString('base64');
     return { ok: true, format: fmt, filename, contentBase64, count: rows.length, date };
   }
-  const content = fmt === 'csv' ? buildExportCsv(rows, listingOnly ? 'Listing Link' : 'Apply Link') : buildExportTxt(rows, date, listingOnly ? 'listing link' : 'apply link');
+  const content = fmt === 'csv' ? buildExportCsv(rows, listingOnly ? 'Listing Link' : 'Apply Link', lb.funnel?.csvLinks) : buildExportTxt(rows, date, listingOnly ? 'listing link' : 'apply link');
   return { ok: true, format: fmt, filename, content, count: rows.length, date };
 }
 

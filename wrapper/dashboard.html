@@ -1338,7 +1338,7 @@
               <summary class="btn sm"><svg class="ic"><use href="#i-download"/></svg>Export<svg class="ic" style="width:12px;height:12px"><use href="#i-chevron"/></svg></summary>
               <div class="menu-panel">
                 <a href="/api/export?format=txt" data-batch-export="txt"><svg class="ic"><use href="#i-file"/></svg>Plain text <small>.txt</small></a>
-                <a href="/api/export?format=csv-simple" data-batch-export="csv-simple" title="Job title, company, direct application link and keyword"><svg class="ic"><use href="#i-file"/></svg>Simple CSV — links only <small>.csv</small></a>
+                <a href="/api/export?format=csv-simple" data-batch-export="csv-simple" title="Job title, company, links and keyword"><svg class="ic"><use href="#i-file"/></svg>Simple CSV — links only <small>.csv</small></a>
                 <a href="/api/export?format=csv" data-batch-export="csv" title="Includes saved full job descriptions"><svg class="ic"><use href="#i-file"/></svg>Full CSV — descriptions <small>.csv</small></a>
                 <a href="/api/export?format=xlsx" data-batch-export="xlsx" title="Apply Link column is clickable hyperlinks"><svg class="ic"><use href="#i-file"/></svg>Excel workbook <small>.xlsx</small></a>
               </div>
@@ -1710,6 +1710,12 @@
               <span class="keyword-icon" aria-hidden="true"><svg class="ic"><use href="#i-download"/></svg></span>
               <div><h3 id="keyword-heading">Keyword collection</h3><p>Get direct employer apply links from hiring.cafe without resume matching.</p></div>
             </div>
+            <label class="keyword-field" for="keyword-csv-links">Links in CSV</label>
+            <select id="keyword-csv-links">
+              <option value="direct">Direct apply links</option>
+              <option value="listing">hiring.cafe listing links</option>
+              <option value="both">Both links</option>
+            </select>
             <label class="keyword-field" for="keyword-term">Search keyword</label>
             <div class="keyword-controls">
               <input type="text" id="keyword-term" maxlength="120" placeholder="e.g. linux" autocomplete="off" aria-describedby="keyword-note" required />
@@ -2828,7 +2834,7 @@ $("keyword-scrape-form").addEventListener("submit", async e => {
   const buttons = e.currentTarget.querySelectorAll('button[type="submit"]');
   buttons.forEach(button => { button.disabled = true; });
   try {
-    const r = await postJSON("/api/scrape", { mode: "keyword", term, limit: all ? "all" : String(limit), watch: String($("watch-scrape").checked) });
+    const r = await postJSON("/api/scrape", { mode: "keyword", term, csvLinks: $("keyword-csv-links").value, limit: all ? "all" : String(limit), watch: String($("watch-scrape").checked) });
     if (!r.ok) return toast(r.error || "Could not start keyword collection.", "bad");
     localScrapePending = true;
     $("scrapebar").classList.add("active");
@@ -3197,7 +3203,7 @@ async function loadArchives() {
         <td class="arch-dl">
           <a class="sm" href="/api/export?format=txt&archive=${encodeURIComponent(e.id)}" title="Plain text">.txt</a>
           <a class="sm" href="/api/export?format=csv&archive=${encodeURIComponent(e.id)}" title="Spreadsheet (links are text)">.csv</a>
-          <a class="sm" href="/api/export?format=csv-simple&archive=${encodeURIComponent(e.id)}" title="Job title, company, direct application link and keyword">Simple CSV</a>
+          <a class="sm" href="/api/export?format=csv-simple&archive=${encodeURIComponent(e.id)}" title="Job title, company, links and keyword">Simple CSV</a>
           <a class="sm" href="/api/export?format=xlsx&archive=${encodeURIComponent(e.id)}" title="Excel workbook, clickable links">.xlsx</a>
         </td>
         <td><button class="sm arch-view${state.archiveId === e.id ? " on" : ""}" data-id="${escapeHTML(e.id)}" data-label="${escapeAttr(archLabel(e.id))}" ${state.archiveId === e.id ? "disabled" : ""}>${state.archiveId === e.id ? "Viewing" : "View"}</button></td>

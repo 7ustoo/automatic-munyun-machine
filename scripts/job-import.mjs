@@ -71,7 +71,7 @@ export function csvJobs(text) {
   if (!headers) throw new Error('This CSV is empty.');
   const keys = headers.map(headerKey);
   const get = (row, names) => { const i = keys.findIndex(k => names.includes(k)); return i < 0 ? '' : (row[i] || '').trim(); };
-  if (!keys.some(k => ['applylink', 'directapplylink', 'directapplicationlink', 'directurl', 'url', 'link', 'joburl', 'listingurl', 'viewjoburl'].includes(k))) {
+  if (!keys.some(k => ['applylink', 'directapplylink', 'directapplicationlink', 'directurl', 'url', 'link', 'joburl', 'listingurl', 'viewjoburl', 'hiringcafelink', 'hiringcafeurl'].includes(k))) {
     throw new Error('Add an Apply Link or URL column. AMM exports can be imported as they are.');
   }
   return normalizeImportRows(records.map(row => ({
