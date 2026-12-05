@@ -121,7 +121,7 @@ func (d *dashboardServer) handleScrape(w http.ResponseWriter, r *http.Request) {
 	b := readBody(r)
 	watch := b["watch"] == "true" || b["watch"] == "1"
 	if b["mode"] == "smart" || b["mode"] == "resume" {
-		actionRunScrapeMode(d.installDir, watch, "", "", b["mode"])
+		actionRunScrapeMode(d.installDir, watch, "", "", b["mode"], "")
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "mode": b["mode"]})
 		return
 	}
@@ -139,7 +139,14 @@ func (d *dashboardServer) handleScrape(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		actionRunScrapeWithKeyword(d.installDir, watch, term, limit)
+		csvLinks := b["csvLinks"]
+		switch csvLinks {
+		case "", "direct", "listing", "both":
+		default:
+			writeJSONError(w, http.StatusOK, "Choose direct links, hiring.cafe links, or both")
+			return
+		}
+		actionRunScrapeMode(d.installDir, watch, term, limit, "keyword", csvLinks)
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "watching": watch, "mode": "keyword"})
 		return
 	}

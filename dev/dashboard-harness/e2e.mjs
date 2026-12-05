@@ -140,11 +140,12 @@ if (await page.locator('#open-jobs-menu').getAttribute('aria-disabled') !== 'fal
 await page.goto('http://127.0.0.1:8765/#settings', { waitUntil: 'networkidle' });
 const keyword = page.getByRole('textbox', { name: 'Search keyword' });
 await keyword.fill('linux');
+await page.getByLabel('Links in CSV').selectOption('both');
 const count = page.getByRole('spinbutton', { name: 'Number of links' });
 const allRequest = page.waitForRequest(r => r.url().endsWith('/api/scrape') && r.method() === 'POST');
 await page.getByRole('button', { name: 'Pull all' }).click();
 const allBody = (await allRequest).postDataJSON();
-if (allBody.mode !== 'keyword' || allBody.term !== 'linux' || allBody.limit !== 'all') throw new Error('Pull all did not send the full keyword request');
+if (allBody.mode !== 'keyword' || allBody.term !== 'linux' || allBody.limit !== 'all' || allBody.csvLinks !== 'both') throw new Error('Pull all did not send the full keyword request');
 await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Checking every available page'));
 await page.getByText('Collect a specific number instead', { exact: true }).click();
 await count.fill('2423');

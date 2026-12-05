@@ -58,14 +58,10 @@ func actionOpenDashboard(dash *dashboardServer, installDir string) {
 // of parking it off-screen. The scheduled 7am run and the tray trigger pass
 // false; only the dashboard's "Watch" checkbox passes true.
 func actionRunScrape(installDir string, showBrowser bool) {
-	actionRunScrapeWithKeyword(installDir, showBrowser, "", "")
+	actionRunScrapeMode(installDir, showBrowser, "", "", "", "")
 }
 
-func actionRunScrapeWithKeyword(installDir string, showBrowser bool, keyword, limit string) {
-	actionRunScrapeMode(installDir, showBrowser, keyword, limit, "")
-}
-
-func actionRunScrapeMode(installDir string, showBrowser bool, keyword, limit, mode string) {
+func actionRunScrapeMode(installDir string, showBrowser bool, keyword, limit, mode, csvLinks string) {
 	scriptPath := filepath.Join(installDir, "scripts", "daily-batch.mjs")
 	if _, err := os.Stat(scriptPath); err != nil {
 		log.Printf("action.scrape: daily-batch.mjs not found at %s", scriptPath)
@@ -84,7 +80,7 @@ func actionRunScrapeMode(installDir string, showBrowser bool, keyword, limit, mo
 		cmd.Env = append(cmd.Env, "AMM_SHOW_BROWSER=1")
 	}
 	if keyword != "" {
-		cmd.Env = append(cmd.Env, "AMM_KEYWORD_SCRAPE_TERM="+keyword, "AMM_KEYWORD_SCRAPE_LIMIT="+limit)
+		cmd.Env = append(cmd.Env, "AMM_KEYWORD_SCRAPE_TERM="+keyword, "AMM_KEYWORD_SCRAPE_LIMIT="+limit, "AMM_KEYWORD_CSV_LINKS="+csvLinks)
 	}
 	applyChildHideWindow(cmd)
 	// Detach: don't wait, don't tie stdio to the wrapper.

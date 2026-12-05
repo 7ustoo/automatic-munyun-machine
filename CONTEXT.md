@@ -2,10 +2,14 @@
 
 > Current state for contributors and future development sessions.
 
-**Version:** 13.0.3
-**Active release branch:** `v13.0.3`
+**Version:** 13.1.0
+**Active release branch:** `v13.1.0`
 **Platforms:** Windows, macOS, Linux
 **Last refreshed:** 2026-11-19
+
+### v13.1.0 keyword CSV link choices
+
+Keyword scrape requests accept `csvLinks` (`direct`, `listing`, or `both`). The worker stores the selection in `funnel.csvLinks` for current and archived CSV exports. Older snapshots keep their original CSV layouts.
 
 ### v13.0.3 simple CSV exports
 

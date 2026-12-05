@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [13.1.0] — 2026-12-05
+
+- Keyword Pull all and counted pulls now let you choose direct apply links, hiring.cafe listing links, or both for Simple and Full CSV downloads. Saved scrapes remember the choice.
+
 ## [13.0.3] — 2026-11-19
 
 - Added **Simple CSV — links only** with exactly Job Title, Company, Direct Apply Link and Keyword columns, alongside the existing full-description CSV.
