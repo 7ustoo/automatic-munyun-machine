@@ -2484,7 +2484,7 @@ function funnelLineJS(f) {
       : !f.pullAll && f.sent >= f.targetJobsPerBatch ? "Requested count reached." : "Reached the end of search results.";
     const collected = (f.sent || 0).toLocaleString();
     const count = f.pullAll ? collected : `${collected} of ${(f.targetJobsPerBatch || 0).toLocaleString()}`;
-    const label = f.directApplyLinks ? "application link" : "listing";
+    const label = f.csvLinks === "both" ? "job" : f.directApplyLinks ? "direct apply link" : "listing";
     return `${count} unique ${label}${f.sent === 1 && f.pullAll ? "" : "s"} collected for “${f.keyword || ""}” across ${pages.toLocaleString()} result page${pages === 1 ? "" : "s"}. ${stop} ${f.directApplyLinks ? `${(f.applyRedirectCount || 0).toLocaleString()} use the hiring.cafe Apply button.` : "Links open the hiring.cafe listings."}`;
   }
   const seen = Math.max(0, (f.keptAfterFilter || 0) - (f.afterDedup || 0));
@@ -2607,7 +2607,7 @@ function renderJobs() {
     return `<span class="src-badge ${escapeAttr(src)}" title="Job found on ${src === "hcafe" ? "hiring.cafe" : src === "dice" ? "dice.com" : escapeAttr(src)}">${escapeHTML(label)}</span>`;
   };
   const rows = jobs.map(j => {
-    const url = directKeyword ? j.directUrl || j.applyRedirectUrl || j.viewjobUrl || "#" : j.directUrl || j.viewjobUrl || "#";
+    const url = keywordMode && !directKeyword ? j.viewjobUrl || "#" : j.directUrl || j.applyRedirectUrl || j.viewjobUrl || "#";
     const pct = j.matchPct ?? 0;
     const band = matchClass(pct);
     const isApplied = state.applied.has(String(j.idx));
