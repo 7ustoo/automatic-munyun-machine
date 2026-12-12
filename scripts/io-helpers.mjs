@@ -43,7 +43,7 @@ function syncBackoff(ms) {
 
 /**
  * Atomic write of arbitrary text. Caller passes the final string; we handle
- * temp-file + rename with retry. Throws after 5 attempts.
+ * temp-file + rename with retry. Retries brief sharing violations before reporting a failed replacement.
  *
  * @param {string} filePath  Absolute path to write.
  * @param {string} content   String content (JSON or otherwise).
@@ -53,14 +53,16 @@ export function atomicWriteText(filePath, content) {
   const tmp = filePath + '.tmp.' + process.pid + '.' + Date.now();
   fs.writeFileSync(tmp, content);
   let lastErr;
-  for (let i = 0; i < 5; i++) {
+  // Antivirus and concurrent CSV readers can hold large Windows catalogs open for seconds.
+  const attempts = process.platform === 'win32' ? 20 : 5;
+  for (let i = 0; i < attempts; i++) {
     try {
       fs.renameSync(tmp, filePath);
       return;
     } catch (e) {
       lastErr = e;
       if (!RETRY_CODES.has(e.code)) break;
-      syncBackoff(50 * (i + 1));
+      if (i + 1 < attempts) syncBackoff(Math.min(500, 50 * (i + 1)));
     }
   }
   try { fs.unlinkSync(tmp); } catch { /* tmp may already be gone */ }
