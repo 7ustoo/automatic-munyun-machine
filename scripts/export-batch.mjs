@@ -35,7 +35,7 @@ import { paths as profilePaths } from './profile-store.mjs';
 import { readArchive } from './batch-archive.mjs';
 import { readExclusions } from './batch-exclusions.mjs';
 import { buildXlsx } from './xlsx-writer.mjs';
-import { keywordListingUrl, directApplyUrl, directApplyKey } from './hcafe-apply-links.mjs';
+import { keywordListingUrl, applyRedirectUrl, directApplyUrl, directApplyKey } from './hcafe-apply-links.mjs';
 import { readCatalog, withCatalogDescriptions } from './job-catalog.mjs';
 
 // ---- pure builders (unit-tested) ----
@@ -46,7 +46,8 @@ export function exportRows(lastBatch) {
   return (lastBatch?.jobs || []).map(j => ({
     n: j.idx,
     title: (j.title || '(untitled)').trim(),
-    applyUrl: lastBatch?.funnel?.directApplyLinks ? (j.directUrl || '') : (j.directUrl || j.viewjobUrl || ''),
+    applyUrl: j.directUrl || applyRedirectUrl(j.applyRedirectUrl) || (lastBatch?.funnel?.directApplyLinks ? '' : j.viewjobUrl || ''),
+    csvApplyUrl: j.applyRedirectUrl ? directApplyUrl(j.directUrl) : undefined,
     company: j.company || '',
     viewjobUrl: keywordListingUrl(j.viewjobUrl) || '',
     description: ['summary', 'missing'].includes(j.descriptionQuality) ? '' : String(j.description || (j.descriptionQuality === 'full' ? j.jdText || j.__jd || '' : '')).trim(),
@@ -82,7 +83,7 @@ export function buildExportCsv(rows, linkLabel = 'Apply Link', csvLinks = 'both'
     ...(csvLinks === 'listing' ? [] : [apply]), company, ...(csvLinks === 'direct' ? [] : [listing])
   ];
   const head = ['#', 'Job Title', ...linkFields(linkLabel, 'Company', 'HiringCafe Link'), 'Job Description', 'Description Status'].map(csvCell).join(',');
-  const body = rows.map(r => [r.n, r.title, ...linkFields(r.applyUrl, r.company, r.viewjobUrl), r.description,
+  const body = rows.map(r => [r.n, r.title, ...linkFields(r.csvApplyUrl ?? r.applyUrl, r.company, r.viewjobUrl), r.description,
     r.description ? 'Full description saved' : r.descriptionError || 'Description unavailable'].map(csvCell).join(','));
   return '\uFEFF' + [head, ...body].join('\r\n') + '\r\n';
 }

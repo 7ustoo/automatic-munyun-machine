@@ -2,10 +2,12 @@
 
 > Current state for contributors and future development sessions.
 
-**Version:** 13.1.0
-**Active release branch:** `v13.1.0`
+**Version:** 13.1.1
+**Active release branch:** `v13.1.1`
 **Platforms:** Windows, macOS, Linux
-**Last refreshed:** 2026-11-19
+**Last refreshed:** 2026-12-11
+
+Keyword collection recognizes hiring.cafe Apply redirects and stores them separately from employer URLs. Direct-only runs use exact saved posting identities or confirmed Greenhouse/Lever API records. Both and listing runs can retain jobs with only a listing URL. During a locked scrape the dashboard reads profile-scoped counts from `data/keyword-progress.json`.
 
 ### v13.1.0 keyword CSV link choices
 

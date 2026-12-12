@@ -9,6 +9,7 @@ import { parseKeywordBatchSize } from '../scripts/batch-size.mjs';
 import { createApplyLinkCollector, directApplyKey, pruneApplyLinkCache, keywordSearchExtractor, keywordCandidateKey } from '../scripts/hcafe-apply-links.mjs';
 import { atomicWriteJson, atomicWriteText } from '../scripts/io-helpers.mjs';
 import { createHiringCafeDescriptionCollector } from '../scripts/hcafe-descriptions.mjs';
+import { lookupEmployerApplyUrl } from '../scripts/employer-description.mjs';
 const started=Date.now();
 const requested = process.argv[3] ? parseKeywordBatchSize(process.argv[3]) : 0;
 if (requested === null) throw new Error('Target must be a positive whole number or "all".');
@@ -27,7 +28,7 @@ try {
   const cachePath = fileURLToPath(new URL('../data/live-apply-link-cache.json', import.meta.url));
   let cache = {};
   try { cache = pruneApplyLinkCache(JSON.parse(fs.readFileSync(cachePath, 'utf8'))); } catch {}
-  const applyCollector = target ? createApplyLinkCollector({ context: ctx, limit: target, log: console.log, cache,
+  const applyCollector = target ? createApplyLinkCollector({ context: ctx, limit: target, lookupEmployer: lookupEmployerApplyUrl, log: console.log, cache,
     checkpoint: progress => {
       atomicWriteJson(cachePath, pruneApplyLinkCache(progress.cache));
       atomicWriteJson(fileURLToPath(new URL('../data/live-keyword-apply-progress.json', import.meta.url)), { rows: progress.rows, stats: progress.stats });

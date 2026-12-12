@@ -308,6 +308,9 @@ func openBatchJobs(jobs []batchJob, opener func(string) error) (opened, skipped,
 	for _, job := range jobs {
 		raw := job.DirectURL
 		if !isAllowedExternalURL(raw) {
+			raw = job.ApplyRedirectURL
+		}
+		if !isAllowedExternalURL(raw) {
 			raw = job.ViewURL
 		}
 		if !isAllowedExternalURL(raw) {

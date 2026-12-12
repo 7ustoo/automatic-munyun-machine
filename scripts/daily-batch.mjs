@@ -60,7 +60,7 @@ import { beginCatalogRun, collectCatalogRows, updateCatalog, readCatalog, review
 import { createHiringCafeDescriptionCollector, collectedDescription } from './hcafe-descriptions.mjs';
 import { startDescriptionEnrichment } from './description-enrichment.mjs';
 import { reviewCatalog } from './catalog-review.mjs';
-import { createEmployerDescriptionLoader } from './employer-description.mjs';
+import { createEmployerDescriptionLoader, lookupEmployerApplyUrl } from './employer-description.mjs';
 import { createReviewDescriptionLoader } from './review-description-loader.mjs';
 import { isManagementTitle, isSalesTitle } from './job-title-filters.mjs';
 import { createRequestPacer, retryDelayMs, directApplyUrl, directApplyKey } from './hcafe-apply-links.mjs';
@@ -99,6 +99,7 @@ const IS_CLI = path.resolve(_thisFile) === _invokedFile;
 const KEYWORD_TERM = IS_CLI ? String(process.env.AMM_KEYWORD_SCRAPE_TERM || '').trim() : '';
 const KEYWORD_REQUEST = parseKeywordBatchSize(process.env.AMM_KEYWORD_SCRAPE_LIMIT);
 const KEYWORD_LIMIT = KEYWORD_REQUEST === 'all' ? Infinity : KEYWORD_REQUEST;
+const KEYWORD_CSV_LINKS = process.env.AMM_KEYWORD_CSV_LINKS || 'direct';
 const KEYWORD_MODE = !!KEYWORD_TERM;
 if (KEYWORD_MODE && (KEYWORD_TERM.length > 120 || /[\r\n\0]/.test(KEYWORD_TERM) || !KEYWORD_LIMIT)) {
   throw new Error('Keyword collection requires a term and a positive whole number or "all".');
@@ -429,6 +430,10 @@ export function buildSearchState(term, { formEaseFilter = null, accountDedup = f
 }
 
 const searchCoverage = {};
+const progressFile = path.join(ROOT, 'data', 'keyword-progress.json');
+function writeKeywordProgress(pages, jobs) {
+  atomicWriteJson(progressFile, { profile: path.basename(PP.dir), keyword: KEYWORD_TERM, pages, jobs });
+}
 async function scrape() {
   log(`Launching headless Chromium with persistent profile…`);
   const ctx = await launchBrowser();
@@ -522,13 +527,14 @@ async function _scrapeWith(ctx) {
     const url = 'https://hiringcafe.com/?searchState=' + encodeURIComponent(JSON.stringify(searchState));
     log(`Scraping "${query}" — All time…`);
     const applyCachePath = path.join(PP.dir, 'apply-link-cache.json');
+    const savedJobs = KEYWORD_MODE ? readCatalog(PP.jobCatalog) : null;
     let applyCache = {};
     if (KEYWORD_MODE) try { applyCache = pruneApplyLinkCache(JSON.parse(fs.readFileSync(applyCachePath, 'utf8'))); } catch {}
     const sourcePacer = createRequestPacer({ intervalMs: 1200 });
     const descriptionCollector = KEYWORD_MODE || SMART_CATALOG ? createHiringCafeDescriptionCollector({ context: ctx,
       cache: descriptionCache, pacer: sourcePacer, log,
       checkpoint: cache => atomicWriteJson(descriptionCachePath, cache) }) : null;
-    const applyCollector = KEYWORD_MODE ? createApplyLinkCollector({ context: ctx, limit: KEYWORD_LIMIT, log, cache: applyCache, pacer: sourcePacer,
+    const applyCollector = KEYWORD_MODE ? createApplyLinkCollector({ context: ctx, limit: KEYWORD_LIMIT, log, csvLinks: KEYWORD_CSV_LINKS, lookupEmployer: lookupEmployerApplyUrl, cache: applyCache, pacer: sourcePacer,
       checkpoint: ({ cache }) => atomicWriteJson(applyCachePath, pruneApplyLinkCache(cache)) }) : null;
     let allRows, coverage;
     try {
@@ -546,6 +552,12 @@ async function _scrapeWith(ctx) {
           useSourceLastPage: true,
           expandGroups: rows => !rows.some(row => row.embeddedApplyLink),
           processPageRows: async (rows, info) => {
+            for (const row of rows) {
+              if (!row.directUrl && row.applyRedirectUrl) {
+                const saved = savedJobs.jobs[savedJobs.aliases[keywordCandidateKey(row)]];
+                row.directUrl = directApplyUrl(saved?.directUrl);
+              }
+            }
             await applyCollector.collect(rows);
             const pageKeys = new Set(rows.map(keywordCandidateKey));
             const accepted = applyCollector.rows().filter(row => pageKeys.has(keywordCandidateKey(row)));
@@ -556,7 +568,8 @@ async function _scrapeWith(ctx) {
           beforeRequest: applyCollector.beforeRequest, onThrottle: applyCollector.backoff } : {}),
         checkpoint: state => {
           searchCoverage[key] = { query, ...state };
-          if (!KEYWORD_MODE) atomicWriteJson(path.join(PP.dir, 'search-coverage.json'), { at: new Date().toISOString(), queries: searchCoverage });
+          if (KEYWORD_MODE) writeKeywordProgress(state.pages, applyCollector.count());
+          else atomicWriteJson(path.join(PP.dir, 'search-coverage.json'), { at: new Date().toISOString(), queries: searchCoverage });
         },
       }));
       if (applyCollector) {
@@ -1455,7 +1468,7 @@ function buildBatchTxt(top, directUrls, weather, stats) {
   lines.push('================================================================');
   lines.push('');
   top.forEach((r, i) => {
-    const url = directUrls[i] || '';
+    const url = directUrls[i] || r.applyRedirectUrl || r.viewjobUrl || '';
     const matched = (r.matched || []).join(', ') || '(no keyword matches — ranked on body context)';
     lines.push(`[${i + 1}] ${r.matchPct ?? 0}% match — ${r.title || '(untitled)'}`);
     if (r.company) lines.push(`    Company:  ${r.company}`);
@@ -1509,7 +1522,7 @@ function writeBatchTsv(top, directUrls, funnel) {
   fs.mkdirSync(PP.dir, { recursive: true });
   const tsv = top.map((r, i) => {
     const id = String(r.sourceId || r.href.split('/').pop()).replace(/[\t\r\n]/g, ' ');
-    const url = directUrls[i] || '';
+    const url = directUrls[i] || r.applyRedirectUrl || r.viewjobUrl || '';
     const title = (r.title || '').replace(/\t/g, ' ');
     const co = (r.company || '').replace(/\t/g, ' ');
     const yoe = r.yoe ?? '';
@@ -1560,6 +1573,7 @@ function writeBatchTsv(top, directUrls, funnel) {
       salaryK: r.salaryK || 0,
       src: r.source || 'hcafe', // v7.3: where the job came from (hcafe/dice/greenhouse/lever/ashby)
       directUrl: directUrls[i] || '',
+      ...(r.applyRedirectUrl ? { applyRedirectUrl: r.applyRedirectUrl } : {}),
       viewjobUrl: keywordListingUrl(r.viewjobUrl || r.href) || (funnel?.directApplyLinks ? '' : r.href)
     }))
   };
@@ -1702,6 +1716,8 @@ if (IS_CLI) (async () => {
     return; // exit 0: an overlapping run isn't a failure
   }
   try {
+    fs.rmSync(progressFile, { force: true });
+    if (KEYWORD_MODE) writeKeywordProgress(0, 0);
     log(`=== daily-batch ${DATE} ===`);
 
     // F-H9: a freshly-added profile starts with an empty CV (no /resume
@@ -1716,7 +1732,7 @@ if (IS_CLI) (async () => {
     }
 
     if (SMART_CATALOG && (!AI_CFG.enabled || !AI_CFG.configured)) throw new Error('Enable Smart Match and connect ChatGPT or an API key before reviewing jobs.');
-    if (AI_CFG.enabled && AI_CFG.connection === 'chatgpt') {
+    if (!KEYWORD_MODE && AI_CFG.enabled && AI_CFG.connection === 'chatgpt') {
       const status = await chatgptStatus(); if (!status.connected) throw new Error(status.message);
       await checkSubscriptionAllowance();
     }
@@ -1755,17 +1771,19 @@ if (IS_CLI) (async () => {
     if (KEYWORD_MODE) {
       // A manual collection is a plain search result set. It intentionally
       // ignores CV scores, match filters, local seen history, and AI services.
-      const { top, funnel } = buildKeywordCollection(byQuery['manual-keyword'], KEYWORD_TERM, KEYWORD_REQUEST, Object.values(searchCoverage));
-      funnel.csvLinks = process.env.AMM_KEYWORD_CSV_LINKS || 'direct';
+      const { top, funnel } = buildKeywordCollection(byQuery['manual-keyword'], KEYWORD_TERM, KEYWORD_REQUEST, Object.values(searchCoverage), KEYWORD_CSV_LINKS);
+      if (!top.length && Object.values(searchCoverage).some(q => q.applyResolution?.attempted || (!q.complete && !q.targetReached))) {
+        throw new Error('Keyword search collected no usable application links. Check the source search and try again. Your previous batch is still available.');
+      }
       const directUrls = top.map(row => row.directUrl);
       await collectCatalogRows(PP.jobCatalog, catalogRunId, KEYWORD_TERM, top, 'resolved');
       await updateCatalog(PP.jobCatalog, c => { const r = c.runs.find(r => r.id === catalogRunId); delete r.terms[KEYWORD_TERM]?.pages.resolved; r.status = funnel.searchIncomplete ? 'incomplete' : 'complete'; r.coverage = Object.values(searchCoverage); r.finishedAt = new Date().toISOString(); });
       writeBatchTsv(top, directUrls, funnel);
       try { writeApplyLinksTxt(); } catch (e) { log(`Keyword links text export skipped: ${SCRUB(e.message || e)}`); }
       writeScrapeStatus(true, { jobCount: top.length, mode: 'keyword' });
-      log(`Keyword collection ${funnel.searchIncomplete ? 'stopped early' : 'finished'}: ${top.length} unique direct apply links for "${KEYWORD_TERM}".`);
+      log(`Keyword collection ${funnel.searchIncomplete ? 'stopped early' : 'finished'}: ${top.length} unique application links for "${KEYWORD_TERM}".`);
       const selectedCatalog = readCatalog(PP.jobCatalog);
-      const descriptionIds = top.map(row=>selectedCatalog.aliases[`apply:${directApplyKey(row.directUrl)}`]).filter(Boolean);
+      const descriptionIds = top.map(row=>selectedCatalog.aliases[`apply:${directApplyKey(row.directUrl)}`] || selectedCatalog.aliases[keywordCandidateKey(row)]).filter(Boolean);
       await startDescriptionEnrichment(PP.dir.split(/[/\\]/).pop(), catalogRunId, descriptionIds)
         .catch(error=>log(`Background descriptions could not start; links remain available: ${SCRUB(String(error.message))}`));
       return;

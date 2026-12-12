@@ -447,9 +447,17 @@ type statusResponse struct {
 	// written by daily-batch on every exit path) + whether one is running
 	// right now (data/scrape.lock freshness). Powers the red failure banner
 	// and the progress bar for runs started outside this page.
-	LastScrape    *scrapeStatusInfo `json:"lastScrape"`
-	ScrapeRunning bool              `json:"scrapeRunning"`
-	Now           string            `json:"now"`
+	LastScrape      *scrapeStatusInfo `json:"lastScrape"`
+	KeywordProgress *keywordProgress  `json:"keywordProgress,omitempty"`
+	ScrapeRunning   bool              `json:"scrapeRunning"`
+	Now             string            `json:"now"`
+}
+
+type keywordProgress struct {
+	Profile string `json:"profile"`
+	Keyword string `json:"keyword"`
+	Pages   int    `json:"pages"`
+	Jobs    int    `json:"jobs"`
 }
 
 type scrapeStatusInfo struct {
@@ -475,6 +483,11 @@ func readScrapeStatusInto(installDir string, now time.Time, out *statusResponse)
 	if fi, err := os.Stat(filepath.Join(installDir, "data", "scrape.lock.lock")); err == nil {
 		if now.Sub(fi.ModTime()) < 90*time.Second {
 			out.ScrapeRunning = true
+			var progress keywordProgress
+			data, err := os.ReadFile(filepath.Join(installDir, "data", "keyword-progress.json"))
+			if err == nil && json.Unmarshal(data, &progress) == nil && progress.Profile == out.Profile.Active {
+				out.KeywordProgress = &progress
+			}
 		}
 	}
 }
@@ -531,6 +544,7 @@ type batchJob struct {
 	Query              string          `json:"q"`
 	Matched            []string        `json:"matched"` // v2.1: CV keywords that matched — powers "Why"
 	DirectURL          string          `json:"directUrl"`
+	ApplyRedirectURL   string          `json:"applyRedirectUrl,omitempty"`
 	ViewURL            string          `json:"viewjobUrl"`
 	SalaryK            int             `json:"salaryK"` // v4.6: parsed salary in $K (0 = unknown); shown on the dashboard
 	Src                string          `json:"src"`     // v7.3: job source (hcafe/dice/greenhouse/lever/ashby)
@@ -710,6 +724,7 @@ func parseBatchJobs(raw []json.RawMessage, limit int) []batchJob {
 			Query              string          `json:"q"`
 			Matched            []string        `json:"matched"`
 			DirectURL          string          `json:"directUrl"`
+			ApplyRedirectURL   string          `json:"applyRedirectUrl,omitempty"`
 			ViewURL            string          `json:"viewjobUrl"`
 			SalaryK            int             `json:"salaryK"`
 			Src                string          `json:"src"`
@@ -746,6 +761,7 @@ func parseBatchJobs(raw []json.RawMessage, limit int) []batchJob {
 			Query:            j.Query,
 			Matched:          j.Matched,
 			DirectURL:        j.DirectURL,
+			ApplyRedirectURL: j.ApplyRedirectURL,
 			ViewURL:          j.ViewURL,
 			SalaryK:          j.SalaryK,
 			Src:              j.Src,
