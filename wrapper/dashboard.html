@@ -1708,7 +1708,7 @@
           <form id="keyword-scrape-form" class="keyword-card" aria-labelledby="keyword-heading">
             <div class="keyword-header">
               <span class="keyword-icon" aria-hidden="true"><svg class="ic"><use href="#i-download"/></svg></span>
-              <div><h3 id="keyword-heading">Keyword collection</h3><p>Get direct employer apply links from hiring.cafe without resume matching.</p></div>
+              <div><h3 id="keyword-heading">Keyword collection</h3><p>Collect application links and listings from hiring.cafe without resume matching.</p></div>
             </div>
             <label class="keyword-field" for="keyword-csv-links">Links in CSV</label>
             <select id="keyword-csv-links">
@@ -1721,7 +1721,8 @@
               <input type="text" id="keyword-term" maxlength="120" placeholder="e.g. linux" autocomplete="off" aria-describedby="keyword-note" required />
               <button type="submit" value="all" class="primary" formnovalidate>Pull all</button>
             </div>
-            <p class="keyword-note" id="keyword-note">Checks every available page using this profile’s workplace and location settings.</p>
+            <p class="keyword-note" id="keyword-note">Checks every available page using this profile’s workplace and location settings. Choose Both links to keep the listing when an employer URL is unavailable.</p>
+            <p class="keyword-note" id="keyword-progress" role="status" hidden></p>
             <details class="keyword-count">
               <summary>Collect a specific number instead</summary>
               <label class="keyword-field" for="keyword-limit">Number of links</label>
@@ -2189,7 +2190,16 @@ function render(s) {
   // v4.0: red failure banner. Shown while the most recent scrape outcome is
   // a failure (and nothing is currently running); auto-clears on the next
   // success, dismissible per-failure.
+  const progress = s.keywordProgress;
+  const status = $("keyword-progress");
+  status.hidden = !progress;
+  if (progress) status.textContent = `Pulling “${progress.keyword}” · ${progress.pages} pages checked · ${progress.jobs.toLocaleString()} jobs collected`;
   const ls = s.lastScrape;
+  if (ls && !ls.ok && !s.scrapeRunning && Date.parse(ls.at) >= localScrapeStartedAt) {
+    localScrapePending = false;
+    clearTimeout(scrapeSafetyTimer);
+    $("scrapebar").classList.remove("active");
+  }
   window.__failKey = ls && !ls.ok ? ls.at : "";
   if (ls && !ls.ok && !s.scrapeRunning && window.__failDismissed !== window.__failKey) {
     $("fb-text").textContent =
@@ -2219,6 +2229,7 @@ $("fb-retry").addEventListener("click", () => {
 
 // v3.0.1: a new batch just landed — refresh everything and announce it.
 let scrapeSafetyTimer = null;
+let localScrapeStartedAt = Infinity;
 let localScrapePending = false; // v4.0: bar shows until batch-land / timeout
 function onFreshBatch(lb) {
   localScrapePending = false;
@@ -2228,7 +2239,7 @@ function onFreshBatch(lb) {
   // remote scrape finishes. The completion banner offers an explicit jump.
   if (!state.archiveId) loadBatch();
   const what = lb?.mode === "keyword"
-    ? `${lb.jobCount || 0} ${lb?.funnel?.directApplyLinks ? "direct apply links" : "hiring.cafe listings"} collected for “${lb.keyword || "keyword"}”`
+    ? `${lb.jobCount || 0} ${lb?.funnel?.directApplyLinks ? "application links" : "hiring.cafe listings"} collected for “${lb.keyword || "keyword"}”`
     : lb?.jobCount ? `${lb.jobCount} jobs ranked` : "new jobs are in";
   const partial = lb?.mode === "keyword" && lb?.funnel?.searchIncomplete;
   const atLastPage = partial && lb.funnel.searchCoverage?.some(q => q.lastAvailablePageReached);
@@ -2254,7 +2265,7 @@ function renderBatchMode() {
   $("jobs-eyebrow").textContent = keywordMode ? "KEYWORD COLLECTION" : "YOUR DAILY SHORTLIST";
   $("jobs-intro").textContent = keywordMode
     ? state.batchMeta.funnel?.directApplyLinks
-      ? `Direct employer application links for “${state.batchMeta.keyword}”, collected without resume matching.`
+      ? `Application links for “${state.batchMeta.keyword}”, collected without resume matching.`
       : `Hiring.cafe listings for “${state.batchMeta.keyword}”. These jobs have no resume match scores; open each listing to find its application link.`
     : "Fresh opportunities ranked against your experience. Start a search any time.";
   $("job-sort").querySelector('option[value="rank"]').textContent = keywordMode ? "Sort: Listing order" : "Sort: Rank";
@@ -2473,8 +2484,8 @@ function funnelLineJS(f) {
       : !f.pullAll && f.sent >= f.targetJobsPerBatch ? "Requested count reached." : "Reached the end of search results.";
     const collected = (f.sent || 0).toLocaleString();
     const count = f.pullAll ? collected : `${collected} of ${(f.targetJobsPerBatch || 0).toLocaleString()}`;
-    const label = f.directApplyLinks ? "direct apply link" : "listing";
-    return `${count} unique ${label}${f.sent === 1 && f.pullAll ? "" : "s"} collected for “${f.keyword || ""}” across ${pages.toLocaleString()} result page${pages === 1 ? "" : "s"}. ${stop} ${f.directApplyLinks ? "Links open the employer or ATS application page." : "Links open the hiring.cafe listings."}`;
+    const label = f.csvLinks === "both" ? "job" : f.directApplyLinks ? "direct apply link" : "listing";
+    return `${count} unique ${label}${f.sent === 1 && f.pullAll ? "" : "s"} collected for “${f.keyword || ""}” across ${pages.toLocaleString()} result page${pages === 1 ? "" : "s"}. ${stop} ${f.directApplyLinks ? `${(f.applyRedirectCount || 0).toLocaleString()} use the hiring.cafe Apply button.` : "Links open the hiring.cafe listings."}`;
   }
   const seen = Math.max(0, (f.keptAfterFilter || 0) - (f.afterDedup || 0));
   const checked = f.descriptionEvaluated ?? f.scored ?? 0;
@@ -2596,7 +2607,7 @@ function renderJobs() {
     return `<span class="src-badge ${escapeAttr(src)}" title="Job found on ${src === "hcafe" ? "hiring.cafe" : src === "dice" ? "dice.com" : escapeAttr(src)}">${escapeHTML(label)}</span>`;
   };
   const rows = jobs.map(j => {
-    const url = directKeyword ? j.directUrl || "#" : j.directUrl || j.viewjobUrl || "#";
+    const url = keywordMode && !directKeyword ? j.viewjobUrl || "#" : j.directUrl || j.applyRedirectUrl || j.viewjobUrl || "#";
     const pct = j.matchPct ?? 0;
     const band = matchClass(pct);
     const isApplied = state.applied.has(String(j.idx));
@@ -2804,6 +2815,7 @@ $("scrape-btn").addEventListener("click", async () => {
       // auto-refreshes and raises the banner when generatedAt changes. The
       // safety timer just stops the bar if the scrape dies without a batch
       // (45 min matches the scheduled run's time budget).
+      localScrapeStartedAt = Date.now();
       localScrapePending = true;
       $("scrapebar").classList.add("active");
       clearTimeout(scrapeSafetyTimer);
@@ -2836,13 +2848,14 @@ $("keyword-scrape-form").addEventListener("submit", async e => {
   try {
     const r = await postJSON("/api/scrape", { mode: "keyword", term, csvLinks: $("keyword-csv-links").value, limit: all ? "all" : String(limit), watch: String($("watch-scrape").checked) });
     if (!r.ok) return toast(r.error || "Could not start keyword collection.", "bad");
+    localScrapeStartedAt = Date.now();
     localScrapePending = true;
     $("scrapebar").classList.add("active");
     clearTimeout(scrapeSafetyTimer);
     scrapeSafetyTimer = setTimeout(() => { localScrapePending = false; $("scrapebar").classList.remove("active"); }, 45 * 60 * 1000);
     toast(all
-      ? `Checking every available page for “${term}”. Direct apply links will appear in Jobs.`
-      : `Collecting up to ${limit.toLocaleString()} direct apply links for “${term}”. Results will appear in Jobs.`, "good");
+      ? `Checking every available page for “${term}”. Application links will appear in Jobs.`
+      : `Collecting up to ${limit.toLocaleString()} application links for “${term}”. Results will appear in Jobs.`, "good");
   } catch (err) { toast("Could not start keyword collection: " + err.message, "bad"); }
   finally { buttons.forEach(button => { button.disabled = false; }); }
 });

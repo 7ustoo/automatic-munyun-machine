@@ -85,6 +85,25 @@ export function employerPostingApi(value) {
   return null;
 }
 
+// Match the source's board and exact posting ID. The ATS supplies the final URL.
+export async function lookupEmployerApplyUrl(row, fetchImpl = fetch) {
+  const match = /^(grnhse|lever)___([a-z0-9_-]+?)___([a-z0-9-]+)$/i.exec(row.sourceId || '');
+  if (!match) return '';
+  const [, source, board, id] = match;
+  const host = row.applyHost === 'jobs.eu.lever.co' ? row.applyHost : 'jobs.lever.co';
+  const posting = source === 'grnhse' ? `https://job-boards.greenhouse.io/${board}/jobs/${id}`
+    : `https://${host}/${board}/${id}`;
+  const api = employerPostingApi(posting);
+  if (!api) return '';
+  try {
+    const response = await fetchImpl(api.url, { signal: AbortSignal.timeout(6000), redirect: 'error' });
+    if (!response.ok) return '';
+    const job = await response.json();
+    if (String(job.id) !== id) return '';
+    return directApplyUrl(api.type === 'greenhouse' ? job.absolute_url : job.applyUrl || job.hostedUrl);
+  } catch { return ''; }
+}
+
 export function employerBoardPosting(value, sourceId = '') {
   let url;
   try { url = new URL(value); } catch { return null; }

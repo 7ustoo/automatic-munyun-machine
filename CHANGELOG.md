@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [13.1.1] — 2026-12-11
+
+- Fixed empty keyword pulls after hiring.cafe changed its Apply links. Direct-only pulls collect employer URLs, and listing or combined exports keep available listings.
+- Keyword collection now shows page and job counts while it runs and preserves the previous batch when a search fails to produce usable links.
+
 ## [13.1.0] — 2026-12-05
 
 - Keyword Pull all and counted pulls now let you choose direct apply links, hiring.cafe listing links, or both for Simple and Full CSV downloads. Saved scrapes remember the choice.

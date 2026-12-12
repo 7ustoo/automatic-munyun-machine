@@ -91,3 +91,32 @@ test('embedded search results retain the correct job/apply association without r
   assert.equal(collector.stats.embedded, 2);
   await collector.close();
 });
+
+test('wrapped IAM application links keep listings and count only actual employer URLs in direct mode', async () => {
+  const { buildKeywordCollection } = await import('../keyword-collection.mjs');
+  const { lookupEmployerApplyUrl } = await import('../employer-description.mjs');
+  const { exportRows, buildExportCsv } = await import('../export-batch.mjs');
+  const jobs = ['grnhse___org___101', 'opaque', 'expired'].map((id, i) => ({
+    id, requisition_id: 'req' + i, apply_url: '/applyclick/0/req' + i,
+    job_information: { title: 'IAM Engineer' }, is_expired: i === 2
+  }));
+  const rows = embeddedSearchJobs({ props: { pageProps: { ssrHits: jobs } } });
+  const expected = 'https://employer.example/jobs/101';
+  const lookupEmployer = row => lookupEmployerApplyUrl(row, async url => {
+    assert.equal(url, 'https://boards-api.greenhouse.io/v1/boards/org/jobs/101');
+    return { ok: true, json: async () => ({ id: 101, absolute_url: expected }) };
+  });
+  for (const csvLinks of ['direct', 'listing', 'both']) {
+    const collector = createApplyLinkCollector({ context: { newPage: async () => ({ close: async () => {} }) },
+      csvLinks, lookupEmployer, limit: Infinity });
+    await collector.collect(rows);
+    const { top, funnel } = buildKeywordCollection(collector.rows(), 'IAM', 'all', [], csvLinks);
+    assert.equal(top.length, csvLinks === 'direct' ? 1 : 2);
+    assert.ok(top.some(row => row.directUrl === expected));
+    const csv = buildExportCsv(exportRows({jobs:top, funnel}), 'Apply Link', csvLinks);
+    assert.doesNotMatch(csv, /applyclick/);
+    assert.equal(csv.includes(expected), csvLinks !== 'listing');
+    assert.equal(csv.includes('https://hiringcafe.com/job/req1'), csvLinks !== 'direct');
+    await collector.close();
+  }
+});
